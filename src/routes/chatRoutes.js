@@ -77,7 +77,8 @@ router.get('/conversations/:id/messages', verificarToken, async (req, res) => {
         if (!(await ChatModel.participa(req.params.id, meuId(req)))) {
             return res.status(403).json({ error: 'Você não participa desta conversa.' });
         }
-        return res.json(await ChatModel.getMessages(Number(req.params.id)));
+        // passa o usuário: mensagens que ele apagou "para mim" não voltam
+        return res.json(await ChatModel.getMessages(Number(req.params.id), meuId(req)));
     } catch (e) {
         return res.status(500).json({ error: e.message });
     }
@@ -97,6 +98,28 @@ router.put('/conversations/:id/read', verificarToken, async (req, res) => {
         return res.json({ ok: true });
     } catch (e) {
         return res.status(500).json({ error: e.message });
+    }
+});
+
+/* Privacidade da presença: quem oculta não mostra "online / visto por último" e também não vê o dos outros. */
+router.get('/privacidade', verificarToken, async (req, res) => {
+    try {
+        const p = await ChatModel.presencaDe(meuId(req));
+        return res.json({ ocultarPresenca: !!p?.oculto });
+    } catch (e) {
+        return res.status(500).json({ error: 'Não foi possível carregar a configuração.' });
+    }
+});
+
+router.put('/privacidade', verificarToken, async (req, res) => {
+    try {
+        const ocultar = req.body?.ocultarPresenca === true;
+        const io = req.app.get('io');
+        if (io?.presenca) await io.presenca.mudarPrivacidade(meuId(req), ocultar);
+        else await ChatModel.definirOcultarPresenca(meuId(req), ocultar);
+        return res.json({ ocultarPresenca: ocultar });
+    } catch (e) {
+        return res.status(500).json({ error: 'Não foi possível salvar a configuração.' });
     }
 });
 

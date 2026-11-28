@@ -1,11 +1,17 @@
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/conexao.js';
 import { ChatModel } from '../models/chatModel.js';
+import { montarPayload } from './chatPayload.js';
+import { criarPresenca } from './chatPresence.js';
+import { registrarAcoes } from './chatAcoesSocket.js';
 
 const TIPOS = ['text', 'image', 'audio', 'video', 'file', 'post_share', 'profile_share', 'moment_reply', 'moment_share'];
 const TIPOS_MOMENTO = ['moment_reply', 'moment_share'];
 
 export default function setupChatSocket(io) {
+    const presenca = criarPresenca({ io, model: ChatModel });
+    io.presenca = presenca; // as rotas REST (privacidade) usam a mesma instância
+
     // Autenticação: só entra quem tem JWT válido. O id do usuário vem SEMPRE do token.
     io.use(async (socket, next) => {
         try {
@@ -26,6 +32,20 @@ export default function setupChatSocket(io) {
     io.on('connection', (socket) => {
         const userId = socket.data.userId;
         socket.join(`user_${userId}`); // sempre o id do token, nunca o que o cliente manda
+
+        // ficou online: avisa quem conversa comigo e marca como "entregue" o que chegou enquanto eu estava fora
+        presenca.aoConectar(userId).catch((e) => console.error('Erro na presença (conectar):', e));
+        ChatModel.marcarEntregues(userId)
+            .then((lista) => lista.forEach(({ conversationId, outroId }) => {
+                io.to(`user_${outroId}`).emit('messages_delivered', { conversationId });
+            }))
+            .catch((e) => console.error('Erro ao marcar entregues:', e));
+
+        registrarAcoes({ io, socket, userId, model: ChatModel, presenca });
+
+        socket.on('disconnect', () => {
+            presenca.aoDesconectar(userId).catch((e) => console.error('Erro na presença (desconectar):', e));
+        });
 
         socket.on('register_user', () => {}); // compatibilidade: o front ainda emite
 
@@ -79,6 +99,16 @@ export default function setupChatSocket(io) {
 
                 const content = String(data.content || '').trim();
                 const mediaType = TIPOS.includes(data.mediaType) ? data.mediaType : 'text';
+
+                // responder: a mensagem citada precisa ser desta mesma conversa (e não estar apagada)
+                let replyToId = null;
+                if (data.replyToId != null && data.replyToId !== '') {
+                    const alvo = await ChatModel.mensagemDaConversa(data.replyToId, conv.id);
+                    if (!alvo) return falhar('A mensagem que você quer responder não existe mais.');
+                    replyToId = alvo.id;
+                }
+                // encaminhada: momentos não podem ser encaminhados
+                const forwarded = data.forwarded === true && !TIPOS_MOMENTO.includes(mediaType);
                 let mediaUrl = data.mediaUrl && /^https:\/\//i.test(data.mediaUrl) ? data.mediaUrl : null;
 
                 let sharedPostId = null, sharedProfileType = null, sharedProfileId = null, momentId = null;
@@ -122,28 +152,12 @@ export default function setupChatSocket(io) {
                     sharedProfileType,
                     sharedProfileId,
                     momentId,
+                    replyToId,
+                    forwarded,
+                    entregue: presenca.online(receiverId), // destinatário conectado agora = já entregue (✓✓ cinza)
                 });
 
-                const payload = {
-                    id: m.id,
-                    clientId: data.clientId,
-                    conversationId: conv.id,
-                    senderId: userId,
-                    receiverId,
-                    content: m.content,
-                    mediaUrl: m.media_url,
-                    mediaType: m.media_type,
-                    audioSeconds: m.audio_duration_seconds,
-                    mediaName: m.media_name,
-                    mediaSize: m.media_size,
-                    sharedPostId: m.shared_post_id,
-                    sharedProfileType: m.shared_profile_type,
-                    sharedProfileId: m.shared_profile_id,
-                    momentId: m.moment_id,
-                    moment: m.moment,
-                    isRead: false,
-                    createdAt: m.created_at,
-                };
+                const payload = montarPayload(m, { clientId: data.clientId, receiverId });
 
                 // um único emit para a união das salas: cada socket recebe uma vez só
                 io.to(`room_${conv.id}`).to(`user_${userId}`).to(`user_${receiverId}`).emit('receive_message', payload);
