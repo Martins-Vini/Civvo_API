@@ -12,9 +12,13 @@ router.get('/me/seguindo', verificarToken, FollowerController.minhaListaSeguindo
 router.get('/ong/:ongId/contagens', verificarToken, FollowerController.contagensOng);
 router.get('/ong/:ongId/:tipo', verificarToken, FollowerController.listaOng);
 
+/* seguidores / seguindo de qualquer usuário pelo USERS.id (perfil do doador) */
+router.get('/user/:userId/contagens', verificarToken, FollowerController.contagensUsuario);
+router.get('/user/:userId/:tipo', verificarToken, FollowerController.listaUsuario);
+
 router.post('/', verificarToken, FollowerController.followUser);
 router.delete('/:followingId', verificarToken, FollowerController.unfollowUser);
-router.get('/:userId/followers', FollowerController.listFollowers);
-router.get('/:userId/following', FollowerController.listFollowing);
+router.get('/:userId/followers', verificarToken, FollowerController.listFollowers);
+router.get('/:userId/following', verificarToken, FollowerController.listFollowing);
 
 export default router;

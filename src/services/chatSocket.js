@@ -93,9 +93,7 @@ export default function setupChatSocket(io) {
 
                 const [r] = await pool.query('SELECT user_type FROM USERS WHERE id = ? AND is_active = TRUE', [receiverId]);
                 if (!r.length) return falhar('Destinatário indisponível.');
-                if (socket.data.userType === 'DOADOR' && r[0].user_type === 'DOADOR') {
-                    return falhar('Doadores não podem trocar mensagens diretamente entre si.');
-                }
+                /* doador ↔ doador é permitido (a conversa passa pelo pedido PENDENTE/ACEITA) */
 
                 const content = String(data.content || '').trim();
                 const mediaType = TIPOS.includes(data.mediaType) ? data.mediaType : 'text';

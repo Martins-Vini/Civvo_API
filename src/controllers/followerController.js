@@ -27,6 +27,10 @@ export const FollowerController = {
                 return res.status(400).json({ error: 'Você não pode seguir a si mesmo.' });
             }
 
+            const tipo = await FollowerModel.tipoDoUsuario(followingId);
+            if (!tipo) return res.status(404).json({ error: 'Usuário não encontrado.' });
+            if (tipo === 'ADMIN') return res.status(403).json({ error: 'Este usuário não pode ser seguido.' });
+
             await FollowerModel.follow(followerId, followingId);
             return res.status(201).json({ message: 'Seguido com sucesso!' });
         } catch (error) {
@@ -52,11 +56,12 @@ export const FollowerController = {
         }
     },
 
+    /* agora exige login e devolve nome/foto (antes devolvia o e-mail de quem segue) */
     async listFollowers(req, res) {
         try {
-            const { userId } = req.params;
-            const followers = await FollowerModel.getFollowers(userId);
-            return res.json(followers);
+            const userId = Number(req.params.userId);
+            if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'Usuário inválido.' });
+            return res.json(await FollowerModel.listarPorUsuario(userId, 'seguidores'));
         } catch (error) {
             return res.status(500).json({ error: error.message });
         }
@@ -64,9 +69,9 @@ export const FollowerController = {
 
     async listFollowing(req, res) {
         try {
-            const { userId } = req.params;
-            const following = await FollowerModel.getFollowing(userId);
-            return res.json(following);
+            const userId = Number(req.params.userId);
+            if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ error: 'Usuário inválido.' });
+            return res.json(await FollowerModel.listarPorUsuario(userId, 'seguindo'));
         } catch (error) {
             return res.status(500).json({ error: error.message });
         }
@@ -89,6 +94,35 @@ export const FollowerController = {
             if (r.self) return res.status(400).json({ error: 'Você não pode seguir a si mesmo.' });
 
             return res.json({ following: r.following, seguidores: r.seguidores });
+        } catch (error) {
+            return res.status(500).json({ error: error.message });
+        }
+    },
+
+    /* GET /followers/user/:userId/contagens → { seguidores, seguindo, euSigo, segueMe }  (userId = USERS.id, ex.: doador) */
+    async contagensUsuario(req, res) {
+        try {
+            const alvo = Number(req.params.userId);
+            if (!Number.isInteger(alvo) || alvo <= 0) return res.status(400).json({ error: 'Usuário inválido.' });
+            const c = await FollowerModel.contagensUsuario(alvo, idDoUsuario(req));
+            if (!c) return res.status(404).json({ error: 'Usuário não encontrado.' });
+            return res.json(c);
+        } catch (error) {
+            return res.status(500).json({ error: error.message });
+        }
+    },
+
+    /* GET /followers/user/:userId/:tipo   (tipo = seguidores | seguindo) */
+    async listaUsuario(req, res) {
+        try {
+            const { tipo } = req.params;
+            if (tipo !== 'seguidores' && tipo !== 'seguindo') {
+                return res.status(400).json({ error: 'Tipo de lista inválido.' });
+            }
+            const alvo = Number(req.params.userId);
+            if (!Number.isInteger(alvo) || alvo <= 0) return res.status(400).json({ error: 'Usuário inválido.' });
+            if (!(await FollowerModel.tipoDoUsuario(alvo))) return res.status(404).json({ error: 'Usuário não encontrado.' });
+            return res.json(await FollowerModel.listarPorUsuario(alvo, tipo));
         } catch (error) {
             return res.status(500).json({ error: error.message });
         }

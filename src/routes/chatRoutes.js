@@ -22,9 +22,7 @@ router.post('/conversation', verificarToken, async (req, res) => {
         const u2 = users.find((u) => u.id === receiverId);
         if (!u1 || !u2) return res.status(404).json({ error: 'Usuário não encontrado.' });
         if (u1.user_type === 'ADMIN' || u2.user_type === 'ADMIN') return res.status(403).json({ error: 'Conversa não permitida.' });
-        if (u1.user_type === 'DOADOR' && u2.user_type === 'DOADOR') {
-            return res.status(403).json({ error: 'Doadores não podem iniciar chat diretamente com outros doadores.' });
-        }
+        /* doador ↔ doador agora é permitido: a conversa nasce PENDENTE e o outro lado precisa aceitar */
 
         const conv = await ChatModel.getOrCreateConversation(senderId, receiverId);
 

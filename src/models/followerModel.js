@@ -114,6 +114,34 @@ export const FollowerModel = {
         return rows;
     },
 
+    /* contadores de QUALQUER usuário (USERS.id), usado no perfil do doador.
+       euSigo / segueMe dizem a relação entre quem está vendo (viewerId) e o perfil. */
+    async contagensUsuario(userId, viewerId = null) {
+        const [rows] = await pool.query(
+            `SELECT
+                (SELECT COUNT(*) FROM USER_FOLLOWERS WHERE following_id = u.id) AS seguidores,
+                (SELECT COUNT(*) FROM USER_FOLLOWERS WHERE follower_id = u.id) AS seguindo,
+                (SELECT COUNT(*) FROM USER_FOLLOWERS WHERE follower_id = ? AND following_id = u.id) AS eu_sigo,
+                (SELECT COUNT(*) FROM USER_FOLLOWERS WHERE follower_id = u.id AND following_id = ?) AS segue_me
+             FROM USERS u WHERE u.id = ? AND u.is_active = TRUE`,
+            [viewerId, viewerId, userId]
+        );
+        if (!rows.length) return null;
+        const r = rows[0];
+        return {
+            seguidores: Number(r.seguidores),
+            seguindo: Number(r.seguindo),
+            euSigo: Number(r.eu_sigo) > 0,
+            segueMe: Number(r.segue_me) > 0,
+        };
+    },
+
+    /* tipo do usuário (para não deixar seguir conta inexistente, inativa ou ADMIN) */
+    async tipoDoUsuario(userId) {
+        const [rows] = await pool.query('SELECT user_type FROM USERS WHERE id = ? AND is_active = TRUE', [userId]);
+        return rows.length ? rows[0].user_type : null;
+    },
+
     async userIdDaOng(ongProfileId) {
         const [rows] = await pool.query('SELECT user_id FROM ONGS_PROFILES WHERE id = ?', [ongProfileId]);
         return rows.length ? rows[0].user_id : null;
