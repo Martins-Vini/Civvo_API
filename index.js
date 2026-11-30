@@ -18,6 +18,8 @@ import setupChatSocket from './src/services/chatSocket.js';
 import chatRoutes from './src/routes/chatRoutes.js';
 import partnershipRoutes from './src/routes/partnershipRoutes.js';
 import searchRoutes from './src/routes/searchRoutes.js';
+import demandRoutes from './src/routes/demandRoutes.js';
+import resourceRoutes from './src/routes/resourceRoutes.js';
 import { iniciarCron } from './src/services/cronService.js';
 
 const server = express();                  // O teu express mantido intacto
@@ -72,6 +74,8 @@ server.use('/api/perfil', perfilRoutes); // Perfil completo e editável (ONG e d
 server.use('/api/chat', chatRoutes);
 server.use('/api/parcerias', partnershipRoutes); // Solicitações de parceria entre ONGs (substitui "voluntariado" entre ONGs)
 server.use('/api/buscar', searchRoutes); // Busca unificada (ONGs e Doadores)
+server.use('/api/demands', demandRoutes); // Painel de gestão da ONG: Demandas (Kanban)
+server.use('/api/resources', resourceRoutes); // Painel de gestão da ONG: Recursos (estoque)
 
 const PORT = process.env.PORT || door;
 
