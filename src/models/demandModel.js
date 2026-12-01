@@ -33,6 +33,14 @@ function validarPrioridade(p) {
     return p;
 }
 
+/* valor em R$ opcional: vazio vira null; negativo ou inválido dá erro */
+function validarValor(v) {
+    if (v === undefined || v === null || v === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) throw new DemandError('Informe um valor em R$ válido (zero ou maior).');
+    return Math.round(n * 100) / 100;
+}
+
 export const DemandModel = {
     STATUS_VALIDOS,
     PRIORIDADES_VALIDAS,
@@ -40,7 +48,7 @@ export const DemandModel = {
     /* todas as demandas ativas da ONG, já ordenadas por coluna (status) e posição (ordem) */
     async listar(ongId) {
         const [rows] = await pool.query(
-            `SELECT id, titulo, descricao, prioridade, status, responsavel, prazo, ordem, created_at, updated_at
+            `SELECT id, titulo, descricao, prioridade, status, responsavel, prazo, meta_valor, valor_atual, ordem, created_at, updated_at
                FROM DEMANDS
               WHERE ong_id = ? AND is_active = TRUE
               ORDER BY status, ordem, id`,
@@ -51,7 +59,7 @@ export const DemandModel = {
 
     async buscar(ongId, id) {
         const [rows] = await pool.query(
-            `SELECT id, titulo, descricao, prioridade, status, responsavel, prazo, ordem, created_at, updated_at
+            `SELECT id, titulo, descricao, prioridade, status, responsavel, prazo, meta_valor, valor_atual, ordem, created_at, updated_at
                FROM DEMANDS WHERE id = ? AND ong_id = ? AND is_active = TRUE`,
             [id, ongId]
         );
@@ -65,6 +73,8 @@ export const DemandModel = {
         const prioridade = validarPrioridade(dados.prioridade) || 'MEDIA';
         const responsavel = dados.responsavel ? String(dados.responsavel).trim().slice(0, 150) : null;
         const prazo = dados.prazo || null;
+        const meta_valor = validarValor(dados.meta_valor);
+        const valor_atual = validarValor(dados.valor_atual) || 0;
 
         /* nova demanda sempre entra no fim da coluna "A FAZER" */
         const [maxRow] = await pool.query(
@@ -75,9 +85,9 @@ export const DemandModel = {
         const ordem = Number(maxRow[0].maxOrdem) + 1;
 
         const [r] = await pool.query(
-            `INSERT INTO DEMANDS (ong_id, titulo, descricao, prioridade, status, responsavel, prazo, ordem)
-             VALUES (?, ?, ?, ?, 'A FAZER', ?, ?, ?)`,
-            [ongId, titulo, descricao, prioridade, responsavel, prazo, ordem]
+            `INSERT INTO DEMANDS (ong_id, titulo, descricao, prioridade, status, responsavel, prazo, meta_valor, valor_atual, ordem)
+             VALUES (?, ?, ?, ?, 'A FAZER', ?, ?, ?, ?, ?)`,
+            [ongId, titulo, descricao, prioridade, responsavel, prazo, meta_valor, valor_atual, ordem]
         );
         return this.buscar(ongId, r.insertId);
     },
@@ -94,6 +104,8 @@ export const DemandModel = {
         if (dados.prioridade !== undefined) { campos.push('prioridade = ?'); valores.push(validarPrioridade(dados.prioridade)); }
         if (dados.responsavel !== undefined) { campos.push('responsavel = ?'); valores.push(dados.responsavel ? String(dados.responsavel).trim().slice(0, 150) : null); }
         if (dados.prazo !== undefined) { campos.push('prazo = ?'); valores.push(dados.prazo || null); }
+        if (dados.meta_valor !== undefined) { campos.push('meta_valor = ?'); valores.push(validarValor(dados.meta_valor)); }
+        if (dados.valor_atual !== undefined) { campos.push('valor_atual = ?'); valores.push(validarValor(dados.valor_atual) || 0); }
 
         if (!campos.length) return this.buscar(ongId, id);
 
