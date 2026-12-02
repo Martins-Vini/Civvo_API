@@ -48,5 +48,6 @@ const receberMidias = (req, res, next) =>
     });
 
 router.post('/dialogos', qualquerAdmin, receberMidias, AdminController.criarDialogo);
+router.put('/dialogos/:id', qualquerAdmin, AdminController.editarDialogo);
 
 export default router;

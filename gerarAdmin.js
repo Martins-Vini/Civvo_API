@@ -6,7 +6,7 @@
  *
  * Pode rodar de novo quando quiser: se o e-mail já existir como ADMIN, a senha e os dados são
  * atualizados (nada é apagado). Cada admin também ganha um perfil público (tabela ONGS_PROFILES
- * com is_admin = TRUE), que é onde ele publica Momentos e tweets, e onde aparece o selo laranja.
+ * com is_admin = TRUE), que é onde ele publica Momentos e diálogos, e onde aparece o selo laranja.
  *
  * ATENÇÃO: este arquivo guarda senhas. Não suba para o GitHub com as senhas reais
  * (coloque gerarAdmin.js no .gitignore ou troque as senhas depois de rodar).
@@ -16,10 +16,10 @@ import { pool } from './src/config/conexao.js';
 
 const ADMINS = [
     {
-        email: 'omoyari199@gmail.com',
+        email: 'superadmin@civvo.org',
         senha: 'SenhaSuperAdmin123',
-        nome: 'Vinícius Martins',
-        cargo: 'CEO da Civvo',
+        nome: 'Roberto Alves',
+        cargo: 'Coordenador Geral Civvo',
         nivel: 'SUPER ADMIN', // 'SUPER ADMIN' | 'COMPLIANCE' | 'MODERADOR'
     },
     // { email: 'moderacao@civvo.org', senha: 'OutraSenhaForte456', nome: 'Equipe de Moderação', cargo: 'Moderação', nivel: 'MODERADOR' },

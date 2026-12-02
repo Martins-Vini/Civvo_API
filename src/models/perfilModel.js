@@ -125,7 +125,8 @@ export const PerfilModel = {
     async obterMeu(userId) {
         const tipo = await this.tipoDoUsuario(userId);
 
-        if (tipo === 'ONG') {
+        /* o admin tem uma linha em ONGS_PROFILES (is_admin): a tela de edição o trata como ONG */
+        if (tipo === 'ONG' || tipo === 'ADMIN') {
             const [r] = await pool.query('SELECT * FROM ONGS_PROFILES WHERE user_id = ?', [userId]);
             if (!r.length) return null;
             const o = r[0];
@@ -134,6 +135,8 @@ export const PerfilModel = {
             const redes = await redesDeOng(pool, userId);
             return {
                 tipo: 'ONG',
+                is_admin: !!o.is_admin,
+                user_id: userId,
                 ong_id: o.id,
                 nome_fantasia: o.nome_fantasia,
                 razao_social: o.razao_social,
@@ -194,6 +197,7 @@ export const PerfilModel = {
         return {
             ong_id: o.id,
             user_id: o.user_id, // USERS.id da ONG: usado pelo chat
+            is_admin: !!o.is_admin, // perfil de administrador (selo laranja)
             nome_fantasia: o.nome_fantasia,
             razao_social: o.razao_social,
             cnpj: o.cnpj,
@@ -245,13 +249,13 @@ export const PerfilModel = {
     /* ---------- escrita ---------- */
     async atualizar(userId, d) {
         const tipo = await this.tipoDoUsuario(userId);
-        if (tipo !== 'ONG' && tipo !== 'DOADOR') throw new ErroPerfil('Este tipo de conta não tem perfil editável.', 403);
+        if (tipo !== 'ONG' && tipo !== 'DOADOR' && tipo !== 'ADMIN') throw new ErroPerfil('Este tipo de conta não tem perfil editável.', 403);
 
         const conn = await pool.getConnection();
         try {
             await conn.beginTransaction();
 
-            if (tipo === 'ONG') await atualizarOng(conn, userId, d);
+            if (tipo === 'ONG' || tipo === 'ADMIN') await atualizarOng(conn, userId, d);
             else await atualizarDoador(conn, userId, d);
 
             if (d.endereco) await salvarEndereco(conn, userId, d.endereco);
@@ -273,6 +277,7 @@ export const PerfilModel = {
         const tipo = await this.tipoDoUsuario(userId);
         const colunas = {
             ONG: { tabela: 'ONGS_PROFILES', avatar: 'logo_url', banner: 'banner_url' },
+            ADMIN: { tabela: 'ONGS_PROFILES', avatar: 'logo_url', banner: 'banner_url' },
             DOADOR: { tabela: 'DOADORES_PROFILES', avatar: 'avatar_url', banner: 'banner_url' },
         }[tipo];
         if (!colunas) throw new ErroPerfil('Este tipo de conta não tem perfil editável.', 403);

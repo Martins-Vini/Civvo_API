@@ -33,7 +33,13 @@ const idValido = (v) => Number.isInteger(Number(v)) && Number(v) > 0;
 function responderErro(res, error, mensagemPadrao) {
     if (error instanceof AdminError) return res.status(error.status).json({ error: error.message });
     console.error(mensagemPadrao, error);
-    return res.status(500).json({ error: mensagemPadrao });
+    /* o banco ainda não conhece o tipo DIALOGO: a migração não foi rodada */
+    if (error?.code === 'WARN_DATA_TRUNCATED' && /type/i.test(error.sqlMessage || error.message || '')) {
+        return res.status(500).json({ error: 'O banco de dados ainda não aceita diálogos. Rode o migracao_dialogo.sql e tente de novo.' });
+    }
+    /* rota só de administradores: mostra o motivo real para facilitar achar o problema */
+    const motivo = [error?.code, error?.sqlMessage || error?.message].filter(Boolean).join(': ').slice(0, 180);
+    return res.status(500).json({ error: motivo ? `${mensagemPadrao} (${motivo})` : mensagemPadrao });
 }
 
 class AdminController {
@@ -234,6 +240,16 @@ class AdminController {
             return res.status(201).json({ message: 'Publicado!', postId });
         } catch (error) {
             return responderErro(res, error, 'Erro ao publicar.');
+        }
+    }
+
+    static async editarDialogo(req, res) {
+        try {
+            if (!idValido(req.params.id)) return res.status(400).json({ error: 'Diálogo inválido.' });
+            await AdminModel.editarDialogo(req.userId, req.adminOngId, req.roleLevel, Number(req.params.id), req.body?.caption);
+            return res.json({ message: 'Diálogo atualizado.' });
+        } catch (error) {
+            return responderErro(res, error, 'Erro ao editar o diálogo.');
         }
     }
 }

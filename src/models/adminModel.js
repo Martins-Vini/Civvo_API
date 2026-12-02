@@ -303,8 +303,8 @@ class AdminModel {
         });
     }
 
-    /* ---------------- tweet do admin (texto + links + imagens/vídeos já enviados) ---------------- */
-    static async criarTweet(adminUserId, ongId, { caption, media } = {}) {
+    /* ---------------- diálogo do admin (texto + links + imagens/vídeos já enviados) ---------------- */
+    static async criarDialogo(adminUserId, ongId, { caption, media } = {}) {
         const texto = String(caption ?? '').trim();
         const arquivos = Array.isArray(media) ? media : [];
 
@@ -320,7 +320,7 @@ class AdminModel {
         }
 
         return transacao(async (conn) => {
-            const [r] = await conn.query(`INSERT INTO POSTS (ong_id, type, caption) VALUES (?, 'TWEET', ?)`, [ongId, texto || null]);
+            const [r] = await conn.query(`INSERT INTO POSTS (ong_id, type, caption) VALUES (?, 'DIALOGO', ?)`, [ongId, texto || null]);
             const postId = r.insertId;
 
             for (const m of arquivos) {
@@ -331,12 +331,51 @@ class AdminModel {
                 tabela: 'POSTS',
                 acao: 'INSERT',
                 registroId: postId,
-                novo: { type: 'TWEET', midias: arquivos.length },
-                descricao: `Tweet #${postId} publicado pelo admin`,
+                novo: { type: 'DIALOGO', midias: arquivos.length },
+                descricao: `Diálogo #${postId} publicado pelo admin`,
                 adminUserId,
                 ongId,
             });
             return postId;
+        });
+    }
+
+    /* edita o texto de um diálogo: o admin dono dele (ou um SUPER ADMIN) */
+    static async editarDialogo(adminUserId, adminOngId, roleLevel, postId, caption) {
+        const texto = String(caption ?? '').trim();
+        if (texto.length > 2000) throw new AdminError('O texto pode ter no máximo 2000 caracteres.');
+
+        return transacao(async (conn) => {
+            const [rows] = await conn.query(
+                `SELECT id, ong_id, caption FROM POSTS WHERE id = ? AND type = 'DIALOGO' AND is_active = TRUE`,
+                [postId]
+            );
+            if (!rows.length) throw new AdminError('Diálogo não encontrado.', 404);
+            if (rows[0].ong_id !== adminOngId && roleLevel !== 'SUPER ADMIN') {
+                throw new AdminError('Você só pode editar os seus próprios diálogos.', 403);
+            }
+
+            if (!texto) {
+                const [[{ n }]] = await conn.query(
+                    'SELECT COUNT(*) AS n FROM POST_MEDIA WHERE post_id = ? AND is_active = TRUE',
+                    [postId]
+                );
+                if (!n) throw new AdminError('O diálogo precisa ter texto ou ao menos um anexo.');
+            }
+
+            await conn.query('UPDATE POSTS SET caption = ?, is_edited = TRUE WHERE id = ?', [texto || null, postId]);
+
+            await auditar(conn, {
+                tabela: 'POSTS',
+                acao: 'UPDATE',
+                registroId: postId,
+                antigo: { caption: rows[0].caption },
+                novo: { caption: texto || null },
+                descricao: `Diálogo #${postId} editado pelo admin`,
+                adminUserId,
+                ongId: rows[0].ong_id,
+            });
+            return true;
         });
     }
 }
