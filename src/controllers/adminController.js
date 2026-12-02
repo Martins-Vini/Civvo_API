@@ -2,6 +2,7 @@ import AdminModel, { AdminError } from '../models/adminModel.js';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { getJwtSecret } from '../middlewares/authAdminMiddleware.js';
+import { enviarMidia } from '../utils/enviarMidia.js';
 
 /* ---- limite de tentativas de login (em memória: 5 erros por IP + e-mail a cada 15 min) ---- */
 const MAX_TENTATIVAS = 5;
@@ -214,13 +215,22 @@ class AdminController {
         }
     }
 
-    /* ---------------- tweets do admin ---------------- */
-    static async criarTweet(req, res) {
+    /* ---------------- diálogos do admin ---------------- */
+    static async criarDialogo(req, res) {
         try {
             if (!req.adminOngId) {
                 return res.status(409).json({ error: 'Este admin não tem perfil público. Rode node gerarAdmin.js novamente.' });
             }
-            const postId = await AdminModel.criarTweet(req.userId, req.adminOngId, req.body || {});
+            const media = [];
+            for (const f of req.files || []) {
+                const ehVideo = f.mimetype.startsWith('video/');
+                if (!ehVideo && f.size > 8 * 1024 * 1024) {
+                    return res.status(400).json({ error: 'Cada imagem pode ter no máximo 8 MB.' });
+                }
+                media.push({ url: await enviarMidia(f), type: ehVideo ? 'VIDEO' : 'IMAGE' });
+            }
+
+            const postId = await AdminModel.criarDialogo(req.userId, req.adminOngId, { caption: req.body?.caption, media });
             return res.status(201).json({ message: 'Publicado!', postId });
         } catch (error) {
             return responderErro(res, error, 'Erro ao publicar.');

@@ -47,12 +47,15 @@ class PostController {
                     c.is_edited,
                     c.created_at,
                     COALESCE(d.nome, o.nome_fantasia, 'Usuário Civvo') AS autor_nome,
-                    COALESCE(d.avatar_url, o.logo_url) AS autor_avatar
+                    COALESCE(d.avatar_url, o.logo_url) AS autor_avatar,
+                    COALESCE(o.is_admin, FALSE) AS autor_is_admin
                  FROM POST_COMMENT c
                  JOIN USERS u ON c.user_id = u.id
                  LEFT JOIN DOADORES_PROFILES d ON u.id = d.user_id
                  LEFT JOIN ONGS_PROFILES o ON u.id = o.user_id
                  WHERE c.post_id = ? AND c.is_active = TRUE
+                   AND (c.is_hidden = FALSE OR (c.hidden_until IS NOT NULL AND c.hidden_until <= NOW()))
+                   AND NOT (COALESCE(u.mod_status, 'NENHUM') <> 'NENHUM' AND (u.mod_until IS NULL OR u.mod_until > NOW()))
                  ORDER BY c.created_at ASC`,
                 [postId]
             );

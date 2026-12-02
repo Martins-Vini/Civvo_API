@@ -3,6 +3,13 @@ import { SQL_ONG_VERIFICADA } from '../utils/verificationSql.js';
 
 const require_is_verified = () => `${SQL_ONG_VERIFICADA} AS is_verified`;
 
+/* Perfil ocultado/suspenso (por tempo ou para sempre) some do feed. Aplicado ao usuário "u". */
+const SQL_PERFIL_ATIVO = (u) =>
+    `NOT (COALESCE(${u}.mod_status, 'NENHUM') <> 'NENHUM' AND (${u}.mod_until IS NULL OR ${u}.mod_until > NOW()))`;
+
+/* Comentário oculto só some até o prazo acabar (hidden_until NULL = permanente). Aplicado ao comentário "c". */
+const SQL_COMENTARIO_VISIVEL = `(c.is_hidden = FALSE OR (c.hidden_until IS NOT NULL AND c.hidden_until <= NOW()))`;
+
 class PostModel {
     static async createPost(ongId, postData, mediaList = [], campaignData = null, volunteerData = null) {
         const connection = await pool.getConnection();
@@ -72,6 +79,7 @@ class PostModel {
                 p.created_at,
                 o.nome_fantasia AS ong_nome,
                 o.logo_url AS ong_avatar,
+                o.is_admin AS ong_is_admin,
                 ${require_is_verified()},
                 p.partner_ong_id,
                 po.nome_fantasia AS partner_ong_nome,
@@ -90,10 +98,11 @@ class PostModel {
                 (SELECT COUNT(*) FROM VOLUNTEER_APPLICATIONS va WHERE va.post_id = p.id) AS vagas_preenchidas
             FROM POSTS p
             JOIN ONGS_PROFILES o ON p.ong_id = o.id
+            JOIN USERS ou ON ou.id = o.user_id
             LEFT JOIN ONGS_PROFILES po ON po.id = p.partner_ong_id
             LEFT JOIN CAMPAIGN_DETAILS cd ON cd.post_id = p.id
             LEFT JOIN VOLUNTARIADO_DETAILS vd ON vd.post_id = p.id
-            WHERE p.is_active = TRUE
+            WHERE p.is_active = TRUE AND ${SQL_PERFIL_ATIVO('ou')}
             ORDER BY p.created_at DESC
         `);
 
@@ -127,12 +136,14 @@ class PostModel {
                     c.is_edited,
                     c.created_at,
                     COALESCE(d.nome, o.nome_fantasia, 'Usuário Civvo') AS autor_nome,
-                    COALESCE(d.avatar_url, o.logo_url) AS autor_avatar
+                    COALESCE(d.avatar_url, o.logo_url) AS autor_avatar,
+                    COALESCE(o.is_admin, FALSE) AS autor_is_admin
                 FROM POST_COMMENT c
                 JOIN USERS u ON c.user_id = u.id
                 LEFT JOIN DOADORES_PROFILES d ON u.id = d.user_id
                 LEFT JOIN ONGS_PROFILES o ON u.id = o.user_id
                 WHERE c.post_id = ? AND c.is_active = TRUE
+                  AND ${SQL_COMENTARIO_VISIVEL} AND ${SQL_PERFIL_ATIVO('u')}
                 ORDER BY c.created_at ASC
             `, [post.id]);
             
@@ -160,7 +171,8 @@ class PostModel {
                 c.is_edited,
                 c.created_at,
                 COALESCE(d.nome, o.nome_fantasia, 'Usuário Civvo') AS autor_nome,
-                COALESCE(d.avatar_url, o.logo_url) AS autor_avatar
+                COALESCE(d.avatar_url, o.logo_url) AS autor_avatar,
+                COALESCE(o.is_admin, FALSE) AS autor_is_admin
             FROM POST_COMMENT c
             JOIN USERS u ON c.user_id = u.id
             LEFT JOIN DOADORES_PROFILES d ON u.id = d.user_id

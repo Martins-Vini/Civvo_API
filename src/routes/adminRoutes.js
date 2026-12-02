@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import AdminController from '../controllers/adminController.js';
+import multer from 'multer';
 import { verificarAdmin } from '../middlewares/authAdminMiddleware.js';
 
 const router = Router();
@@ -29,7 +30,23 @@ router.delete('/comentarios/:id', qualquerAdmin, AdminController.excluirComentar
 router.post('/comentarios/:id/ocultar', qualquerAdmin, AdminController.ocultarComentario);
 router.post('/comentarios/:id/mostrar', qualquerAdmin, AdminController.mostrarComentario);
 
-/* tweet do admin (único tipo de publicação dele, além dos Momentos) */
-router.post('/tweets', qualquerAdmin, AdminController.criarTweet);
+/* diálogo do admin (único tipo de publicação dele, além dos Momentos): texto + até 4 imagens/vídeos (multipart, campo "midias") */
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 50 * 1024 * 1024, files: 4 },
+    fileFilter: (req, file, cb) =>
+        /^(image\/|video\/(mp4|webm|quicktime)$)/.test(file.mimetype || '')
+            ? cb(null, true)
+            : cb(new Error('Envie imagens ou vídeos (mp4, webm ou mov).')),
+});
+
+const receberMidias = (req, res, next) =>
+    upload.array('midias', 4)(req, res, (erro) => {
+        if (!erro) return next();
+        const msg = erro.code === 'LIMIT_FILE_SIZE' ? 'Arquivo grande demais (máximo de 50 MB).' : erro.message;
+        return res.status(400).json({ error: msg });
+    });
+
+router.post('/dialogos', qualquerAdmin, receberMidias, AdminController.criarDialogo);
 
 export default router;
