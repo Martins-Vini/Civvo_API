@@ -95,7 +95,7 @@ class PostModel {
                 vd.id AS volunteer_id,
                 vd.vagas_disponiveis,
                 vd.data_limite_inscricao,
-                (SELECT COUNT(*) FROM VOLUNTEER_APPLICATIONS va WHERE va.post_id = p.id) AS vagas_preenchidas
+                (SELECT COUNT(*) FROM VOLUNTEER_APPLICATIONS va WHERE va.post_id = p.id AND va.status <> 'REJEITADO') AS vagas_preenchidas
             FROM POSTS p
             JOIN ONGS_PROFILES o ON p.ong_id = o.id
             JOIN USERS ou ON ou.id = o.user_id
@@ -311,16 +311,22 @@ class PostModel {
         return true;
     }
 
+    /* Exclusão lógica (soft delete): a publicação some do feed, dos históricos e do perfil,
+       mas continua no banco (is_active = FALSE), no mesmo padrão dos comentários. */
     static async deletePost(postId, ongId, userType) {
-        // ADMIN pode excluir qualquer publicação.
+        // ADMIN pode excluir qualquer publicação ativa.
         if (userType === 'ADMIN') {
-            const [result] = await pool.query(`DELETE FROM POSTS WHERE id = ?`, [postId]);
-            return result.affectedRows > 0;
+            const [result] = await pool.query(
+                `UPDATE POSTS SET is_active = FALSE WHERE id = ? AND is_active = TRUE`,
+                [postId]
+            );
+            if (result.affectedRows === 0) throw new Error("Publicação não encontrada.");
+            return true;
         }
 
         // ONG só pode excluir a própria publicação (mesma convenção usada em updatePost).
         const [result] = await pool.query(
-            `DELETE FROM POSTS WHERE id = ? AND ong_id = ?`,
+            `UPDATE POSTS SET is_active = FALSE WHERE id = ? AND ong_id = ? AND is_active = TRUE`,
             [postId, ongId]
         );
 
@@ -354,7 +360,7 @@ class PostModel {
 
             if (vagasTotais !== null) {
                 const [applications] = await connection.query(
-                    `SELECT COUNT(*) AS total FROM VOLUNTEER_APPLICATIONS WHERE post_id = ?`,
+                    `SELECT COUNT(*) AS total FROM VOLUNTEER_APPLICATIONS WHERE post_id = ? AND status <> 'REJEITADO'`,
                     [postId]
                 );
 
@@ -364,11 +370,14 @@ class PostModel {
             }
 
             const [existing] = await connection.query(
-                `SELECT id FROM VOLUNTEER_APPLICATIONS WHERE post_id = ? AND user_id = ?`,
+                `SELECT id, status FROM VOLUNTEER_APPLICATIONS WHERE post_id = ? AND user_id = ?`,
                 [postId, userId]
             );
 
             if (existing.length > 0) {
+                if (existing[0].status === 'REJEITADO') {
+                    throw new Error("A ONG removeu sua participação nesta vaga. Fale com ela pelo chat.");
+                }
                 throw new Error("Você já se candidatou a esta vaga.");
             }
 
@@ -433,7 +442,7 @@ class PostModel {
             JOIN POSTS p ON va.post_id = p.id
             JOIN ONGS_PROFILES o ON p.ong_id = o.id
             JOIN VOLUNTARIADO_DETAILS v ON p.id = v.post_id
-            WHERE va.user_id = ? AND p.is_active = TRUE
+            WHERE va.user_id = ? AND p.is_active = TRUE AND va.status <> 'REJEITADO'
             ORDER BY va.created_at DESC
         `, [targetUserId]);
 

@@ -21,6 +21,7 @@ import searchRoutes from './src/routes/searchRoutes.js';
 import demandRoutes from './src/routes/demandRoutes.js';
 import resourceRoutes from './src/routes/resourceRoutes.js';
 import financeRoutes from './src/routes/financeRoutes.js';
+import volunteerRoutes from './src/routes/volunteerRoutes.js';
 import { iniciarCron } from './src/services/cronService.js';
 
 const server = express();                  // O teu express mantido intacto
@@ -77,7 +78,8 @@ server.use('/api/parcerias', partnershipRoutes); // Solicitações de parceria e
 server.use('/api/buscar', searchRoutes); // Busca unificada (ONGs e Doadores)
 server.use('/api/demands', demandRoutes); // Painel de gestão da ONG: Demandas (Kanban)
 server.use('/api/resources', resourceRoutes); // Painel de gestão da ONG: Recursos (estoque)
-server.use('/api/financas', financeRoutes); // Painel de gestão da ONG: Finanças (dashboard)
+server.use('/api/finance', financeRoutes); // Painel de gestão da ONG: Finanças
+server.use('/api/volunteers', volunteerRoutes); // Painel de gestão da ONG: Voluntários
 
 const PORT = process.env.PORT || door;
 

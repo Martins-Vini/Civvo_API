@@ -5,7 +5,7 @@ export const NotificationModel = {
         const [rows] = await pool.query(
             `SELECT n.id, n.type, n.ong_id, n.post_id, n.actor_user_id, n.conversation_id, n.is_read, n.created_at,
                     o.nome_fantasia AS ong_nome, o.logo_url AS ong_logo,
-                    p.type AS post_type,
+                    p.type AS post_type, p.caption AS post_caption,
                     ao.nome_fantasia AS actor_ong_nome, ao.logo_url AS actor_ong_avatar,
                     ad.nome AS actor_doador_nome, ad.sobrenome AS actor_doador_sobrenome, ad.avatar_url AS actor_doador_avatar
              FROM NOTIFICATIONS n

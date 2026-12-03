@@ -222,9 +222,10 @@ class AdminModel {
     }
 
     /* ---------------- publicações ---------------- */
+    /* exclusão lógica (soft delete): is_active = FALSE; a publicação sai do app mas continua no banco */
     static async excluirPost(adminUserId, postId) {
         return transacao(async (conn) => {
-            const [rows] = await conn.query('SELECT id, ong_id, type, caption FROM POSTS WHERE id = ?', [postId]);
+            const [rows] = await conn.query('SELECT id, ong_id, type, caption FROM POSTS WHERE id = ? AND is_active = TRUE', [postId]);
             if (!rows.length) throw new AdminError('Publicação não encontrada.', 404);
             const p = rows[0];
 
@@ -233,34 +234,49 @@ class AdminModel {
                 acao: 'DELETE',
                 registroId: postId,
                 antigo: { ong_id: p.ong_id, type: p.type, caption: String(p.caption || '').slice(0, 500) },
-                descricao: `Publicação #${postId} excluída pelo admin`,
+                descricao: `Publicação #${postId} excluída pelo admin (exclusão lógica)`,
                 adminUserId,
                 ongId: p.ong_id,
             });
 
-            await conn.query('DELETE FROM POSTS WHERE id = ?', [postId]);
+            await conn.query('UPDATE POSTS SET is_active = FALSE WHERE id = ?', [postId]);
             return true;
         });
     }
 
     /* ---------------- comentários ---------------- */
+    /* exclusão lógica: desativa o comentário e todas as respostas dele (mesma regra do PostModel.deleteComment) */
     static async excluirComentario(adminUserId, commentId) {
         return transacao(async (conn) => {
-            const [rows] = await conn.query('SELECT id, post_id, user_id, content FROM POST_COMMENT WHERE id = ?', [commentId]);
+            const [rows] = await conn.query(
+                'SELECT id, post_id, user_id, content FROM POST_COMMENT WHERE id = ? AND is_active = TRUE',
+                [commentId]
+            );
             if (!rows.length) throw new AdminError('Comentário não encontrado.', 404);
             const c = rows[0];
+
+            const ids = [Number(commentId)];
+            let fronteira = [Number(commentId)];
+            while (fronteira.length) {
+                const [filhos] = await conn.query(
+                    'SELECT id FROM POST_COMMENT WHERE post_id = ? AND parent_comment_id IN (?) AND is_active = TRUE',
+                    [c.post_id, fronteira]
+                );
+                fronteira = filhos.map((r) => r.id).filter((id) => !ids.includes(id));
+                ids.push(...fronteira);
+            }
 
             await auditar(conn, {
                 tabela: 'POST_COMMENT',
                 acao: 'DELETE',
                 registroId: commentId,
-                antigo: { post_id: c.post_id, user_id: c.user_id, content: String(c.content || '').slice(0, 500) },
-                descricao: `Comentário #${commentId} excluído pelo admin`,
+                antigo: { post_id: c.post_id, user_id: c.user_id, content: String(c.content || '').slice(0, 500), respostas_removidas: ids.length - 1 },
+                descricao: `Comentário #${commentId} excluído pelo admin (exclusão lógica)`,
                 adminUserId,
             });
 
-            await conn.query('DELETE FROM POST_COMMENT WHERE id = ?', [commentId]); // respostas saem junto (CASCADE)
-            return true;
+            await conn.query('UPDATE POST_COMMENT SET is_active = FALSE WHERE id IN (?)', [ids]);
+            return ids.length;
         });
     }
 
