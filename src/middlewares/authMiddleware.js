@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/conexao.js';
+import { getJwtSecret } from '../config/jwt.js';
 
 export async function verificarToken(req, res, next) {
     const authHeader = req.headers.authorization;
@@ -10,8 +11,15 @@ export async function verificarToken(req, res, next) {
 
     const token = authHeader.split(' ')[1];
 
+    let secret;
     try {
-        const secret = process.env.JWT_SECRET || 'chave_secreta_temporaria';
+        secret = getJwtSecret();
+    } catch (error) {
+        console.error('Erro de configuração JWT:', error.message);
+        return res.status(500).json({ error: 'Erro interno de configuração de autenticação.' });
+    }
+
+    try {
         const decoded = jwt.verify(token, secret);
 
         const userId = decoded.userId || decoded.id;

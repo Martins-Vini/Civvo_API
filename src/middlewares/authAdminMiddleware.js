@@ -1,12 +1,8 @@
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/conexao.js';
+import { getJwtSecret } from '../config/jwt.js';
 
-/* Sem fallback: um segredo "padrão" conhecido permitiria forjar um token de admin. */
-export function getJwtSecret() {
-    const secret = process.env.JWT_SECRET;
-    if (!secret) throw new Error('JWT_SECRET não está definido no .env');
-    return secret;
-}
+export { getJwtSecret };
 
 /* rolesPermitidas vazio = qualquer admin. Ex.: verificarAdmin(['SUPER ADMIN']) */
 export function verificarAdmin(rolesPermitidas = []) {

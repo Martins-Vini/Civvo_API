@@ -1,161 +1,140 @@
-# 🌐 Civvo API — Plataforma Social de Conectividade para ONGs e Doadores
+# 🌐 Civvo API — Plataforma Social, Captação e Gestão para ONGs e Doadores
 
-A **Civvo API** é o núcleo backend robusto da plataforma **Civvo** (iniciativa vinculada ao projeto **Omoyari**), desenvolvida para conectar Organizações Não Governamentais (ONGs), doadores e voluntários, com foco inicial nas instituições da Cidade Tiradentes e Zona Leste de São Paulo.
+A **Civvo API** é o núcleo backend da plataforma **Civvo** (iniciativa vinculada ao projeto **Omoyari**), desenvolvida para conectar **Organizações Não Governamentais (ONGs)**, **doadores**, **voluntários** e **administradores**, com foco inicial nas instituições da Cidade Tiradentes e Zona Leste de São Paulo.
 
-A aplicação gerencia autenticação descentralizada (suportando **Doadores**, **ONGs** e **Administradores**), publicação de feeds e demandas sociais, moderação administrativa de denúncias, além de integrações completas para verificação de e-mail e autenticação social via **Google OAuth 2.0**.
+Além dos recursos de rede social (feed, campanhas, vagas de voluntariado, *Momentos*, seguidores, notificações e chat criptografado em tempo real), a API oferece validação cadastral de CNPJ na Receita Federal, gateway de pagamentos via Pix/Cartão e um painel interno de gestão para ONGs (demandas em Kanban, estoque de recursos, finanças e voluntários).
 
 ---
 
-## 🛠️ Tecnologias e Stack do Backend
+## 🛠️ Tecnologias e Stack
 
 | Categoria | Tecnologias Utilizadas |
 | :--- | :--- |
-| **Runtime** | [Node.js](https://nodejs.org/) (ES Modules) |
-| **Framework Web** | [Express.js](https://expressjs.com/) |
-| **Banco de Dados** | [MySQL](https://www.mysql.com/) (Driver `mysql2/promise` com Connection Pool) |
-| **Segurança & Auth** | `jsonwebtoken` (JWT), `bcrypt`, `google-auth-library` |
-| **Gerenciamento de Arquivos** | `multer` (Upload seguro de mídias e documentos) |
-| **E-mails Transacionais** | APIs de integração com `Brevo` / `Resend` |
+| **Runtime & Framework** | Node.js (ES Modules) + Express `^5.2.1` |
+| **Banco de Dados** | MySQL (`mysql2/promise` com Connection Pool e SSL) |
+| **Tempo Real** | Socket.IO `^4.8.4` (Chat, presença online, digitação e notificações) |
+| **Segurança & Auth** | `jsonwebtoken`, `bcrypt`, `google-auth-library`, criptografia `AES-256-CBC` (`cryptoUtils.js`) |
+| **Mídia & Uploads** | `multer` + `cloudinary` + `streamifier` |
+| **E-mails Transacionais** | `@getbrevo/brevo` / `nodemailer` |
+| **Pagamentos & CNPJ** | Integração Mercado Pago (Pix + Checkout Pro) com sandbox `mock` + BrasilAPI / Minha Receita |
+| **Testes** | Jest `^30.5.2` (unitários e integração) + `node:test` (suítes de chat e Socket.IO) |
 
 ---
 
-## 📐 Arquitetura do Sistema e Padrão MVC
-
-A API segue o padrão **MVC (Model-View-Controller)** adaptado para APIs RESTful, garantindo baixo acoplamento e alta legibilidade de código.
+## 📐 Arquitetura (MVC + Services + Tempo Real)
 
 ```text
-                  +-----------------------+
-                  |    Requisição HTTP    |
-                  +-----------+-----------+
-                              |
-                              v
-                  +-----------------------+
-                  |    Routes / Router    |
-                  +-----------+-----------+
-                              |
-                              v
-                  +-----------------------+
-                  |      Middlewares      |
-                  | (Auth / Validation)   |
-                  +-----------+-----------+
-                              |
-                              v
-                  +-----------------------+
-                  |      Controller       | <--- Lógica de Negócio, HTTP Codes
-                  +-----+-----------+-----+
-                        |           |
-             (Queries)  |           | (JSON Responses)
-                        v           v
-                  +-----------+ +-----------+
-                  |   Model   | |   Client  |
-                  +-----+-----+ +-----------+
-                        |
-             (SQL)      v
-                  +-----------+
-                  | MySQL DB  |
-                  +-----------+
+  Cliente (Web / Vite / PWA)
+     ├── HTTP REST (JWT Bearer) ──▶ Routes ──▶ Middlewares ──▶ Controllers ──▶ Models ──▶ MySQL
+     └── WebSocket (Socket.IO)  ──▶ chatSocket.js (JWT Handshake + AES-256-CBC + Presença)
 ```
 
-### Divisão de Responsabilidades:
-
-1. **Model (Camada de Dados):** Executa consultas SQL diretas (`pool.query`) e gerencia transações completas (`beginTransaction`, `commit`, `rollback`). Não manipula objetos de requisição HTTP (`req`/`res`).
-2. **View (Camada de Apresentação):** Representada pelas respostas padronizadas em formato **JSON** devolvidas aos clientes (Web e Mobile).
-3. **Controller (Camada de Controle):** Intercepta os dados (`req.body`, `req.params`), aplica as regras de negócio e validações, aciona o Model e constrói a resposta HTTP (`res.status().json()`).
+- **Controllers (`src/controllers/`):** Validação de entrada, códigos HTTP e orquestração de regras.
+- **Models (`src/models/`):** Consultas SQL parametrizadas, transações (`beginTransaction`/`commit`/`rollback`) e erros tipados de domínio.
+- **Services (`src/services/`):** Integrações externas e rotinas de infraestrutura (`cnpjService.js`, `paymentGatewayService.js`, `mockSandboxService.js`, `emailService.js`, `chatSocket.js`, `chatPresence.js`, `chatPayload.js`, `chatAcoesSocket.js`, `cronService.js`).
+- **Config & Middlewares (`src/config/`, `src/middlewares/`):** Pool MySQL (`conexao.js`), `getJwtSecret()` centralizado (`jwt.js`), autenticação por perfil (`authMiddleware.js`, `authOngMiddleware.js`, `authAdminMiddleware.js`), rate limit e upload.
 
 ---
 
-## 📂 Estrutura de Pastas do Projeto
+## 📂 Estrutura de Pastas
 
 ```text
 Civvo_API/
 ├── src/
-│   ├── config/          # Configurações globais e Pool de conexões MySQL
-│   ├── controllers/     # Controladores da lógica de negócio (Doadores, ONGs, Admin, Posts)
-│   ├── middlewares/     # Travas de segurança, validação de JWT, roles e uploads
-│   ├── models/          # Abstração de queries SQL e manipulação do banco de dados
-│   ├── routes/          # Definição e agrupamento dos endpoints da API
-│   ├── services/        # Serviços externos (Google OAuth, Envio de e-mails transacionais)
-│   └── utils/           # Módulos auxiliares, validadores de CPF/CNPJ e geradores de códigos
-├── tests/               # Suítes de testes automatizados (Unitários e Integração)
-├── .env                 # Variáveis de ambiente locais (Não comitadas)
-├── .env.example         # Modelo de configuração das variáveis necessárias
-├── .gitignore           # Lista de exclusão do repositório Git
-├── gerarAdmin.js        # Script CLI para cadastro manual do primeiro Administrador
-├── index.js             # Ponto de entrada (Entry point) da aplicação Express
-├── package.json         # Manifesto de dependências e scripts Node.js
-└── README.md            # Documentação oficial do repositório
+│   ├── config/          # conexao.js, cloudinary.js, jwt.js
+│   ├── controllers/     # Controladores por domínio (auth, ong, admin, posts, moments, donations, chat, finance, etc.)
+│   ├── middlewares/     # authMiddleware, authOngMiddleware, authAdminMiddleware, rateLimitMiddleware, uploadMiddleware
+│   ├── models/          # Abstração SQL e regras de domínio por tabela
+│   ├── routes/          # 18 módulos de rotas REST sob /api/*
+│   ├── services/        # Socket.IO, presença, pagamentos, CNPJ, e-mail e cron de expiração
+│   └── utils/           # cryptoUtils.js (AES-256-CBC), envio de mídia e helpers SQL
+├── tests/
+│   ├── integration/     # Testes de controllers/rotas (auth, admin, posts, donations, kyb)
+│   └── unit/            # Testes unitários de models, middlewares, utils e suítes chat (*.test.mjs)
+├── document/postman/    # Coleção Postman para testes manuais das rotas
+├── gerarAdmin.js        # CLI para cadastrar administrador inicial
+├── migrarBanco.js       # Script idempotente de migração de colunas/enums administrativos
+├── index.js             # Entry point Express + Socket.IO + Cron
+└── package.json         # Scripts de execução e testes
 ```
 
-### Detalhamento dos Módulos Principais (`src/`)
-
-* **`src/config/`**: Contém o arquivo `conexao.js` responsável pela gestão de conexões com o MySQL.
-* **`src/controllers/`**: Divide os fluxos operacionais por domínio: `userController.js`, `adminController.js`, `postController.js`, `ongController.js`, `donorController.js`, etc.
-* **`src/middlewares/`**: 
-  * `authMiddleware.js`: Valida o token JWT de usuários gerais.
-  * `authAdminMiddleware.js` / `roleMiddleware.js`: Restringe o acesso a rotas administrativas.
-  * `uploadMiddleware.js`: Gerencia o upload multipart via Multer.
-  * `rateLimitMiddleware.js` / `kybCheckMiddleware.js`: Proteção contra chamadas abusivas e verificação cadastral de ONGs.
-* **`src/models/`**: Gerencia a interação direta com as tabelas `USERS`, `ADMIN_PROFILES`, `ONGS_PROFILES`, `DOADORES_PROFILES`, `POSTS` e `POST_REPORTS`.
-* **`src/routes/`**: Define as rotas expostas (`/api/auth`, `/api/admin`, `/api/posts`, `/api/donations`).
-
 ---
 
-## 🚀 Como Executar o Projeto Localmente
+## 🚀 Como Executar Localmente
 
 ### Pré-requisitos
-* **Node.js** v18.0.0 ou superior instalado.
-* Servidor **MySQL** ativo (Local, Docker ou Cloud).
+- **Node.js** v18+ (recomendado v20+)
+- **MySQL** ativo (local ou cloud)
 
-### Passos para Instalação
+### 1. Instalar dependências
+```bash
+npm install
+```
 
-1. **Clonar o repositório e instalar as dependências:**
-   ```bash
-   git clone [https://github.com/Martins-Vini/Civvo_API.git](https://github.com/Martins-Vini/Civvo_API.git)
-   cd Civvo_API
-   npm install
-   ```
+### 2. Configurar `.env`
+Use `.env.example` como base:
+```env
+PORT=8080
+DB_HOST=localhost
+DB_USER=seu_usuario_mysql
+DB_PASSWORD=sua_senha_mysql
+DB_DATABASE=civvo_db
+DB_PORT=3306
 
-2. **Configurar as Variáveis de Ambiente:**
-   Crie um arquivo `.env` na raiz do projeto contendo as seguintes definições (com base no `.env.example`):
-   ```env
-   PORT=8080
-   DB_HOST=localhost
-   DB_USER=seu_usuario_mysql
-   DB_PASSWORD=sua_senha_mysql
-   DB_NAME=civvo_db
-   JWT_SECRET=sua_chave_secreta_jwt
-   GOOGLE_CLIENT_ID=seu_google_client_id
-   GOOGLE_CLIENT_SECRET=seu_google_client_secret
-   ```
+JWT_SECRET=sua_chave_secreta_jwt
+# 64 caracteres hex (obrigatória em produção):
+# node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+CHAT_SECRET_KEY=
 
-3. **Gerar Administrador Inicial (Opcional):**
-   ```bash
-   node gerarAdmin.js
-   ```
+# Pagamentos (em produção PAYMENT_PROVIDER=mock é bloqueado)
+PAYMENT_PROVIDER=mock
+NODE_ENV=development
+MP_ACCESS_TOKEN=
+MP_WEBHOOK_SECRET=
+API_PUBLIC_URL=
+FRONT_URL=http://localhost:5173
+DONATION_PIX_EXPIRES_MIN=60
+```
 
-4. **Executar o Servidor em Desenvolvimento:**
-   ```bash
-   npm run dev
-   # Ou via nodemon diretamente:
-   npx nodemon index.js
-   ```
-   *O servidor estará ativo em: `http://localhost:8080`*
+### 3. Preparar banco e administrador (quando necessário)
+```bash
+node migrarBanco.js
+node gerarAdmin.js
+```
 
----
-
-## 📌 Principais Endpoints
-
-| Método | Endpoint | Descrição | Acesso |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/login` | Autenticação padrão de Doadores e ONGs com retorno JWT | Público |
-| `POST` | `/api/auth/google` | Autenticação e cadastro integrado via Google SSO | Público |
-| `POST` | `/api/admin/login` | Autenticação exclusiva para Administradores | Público |
-| `GET` | `/api/admin/denuncias` | Listagem de postagens denunciadas na plataforma | Admin (JWT) |
-| `PUT` | `/api/admin/denuncias/:id` | Atualiza o status de tratativa (`PENDENTE`, `ANALISADO`, `IGNORADO`) | Admin (JWT) |
-| `DELETE` | `/api/posts/:id` | Exclusão de publicação por violação ou solicitação da ONG | ONG / Admin |
+### 4. Iniciar servidor e rodar testes
+```bash
+npm run dev      # Desenvolvimento com nodemon (http://localhost:8080)
+npm start        # Produção
+npm test         # Suíte completa (Jest + testes nativos node:test do chat)
+```
 
 ---
 
-### 📝 Licença e Autoria
-Desenvolvido por **Vinícius Martins de Paiva** como parte integrante da plataforma **Civvo** / **Omoyari**. Todos os direitos reservados.
->>>>
+## 📌 Módulos de Rotas (`/api`)
+
+| Prefixo | Responsabilidade |
+| :--- | :--- |
+| `/api/auth` | Cadastro e login de Doador em 2 etapas por e-mail, recuperação de senha e Google OAuth |
+| `/api/ong` | Cadastro de ONG com validação de CNPJ na Receita Federal, login, perfil e top doadores |
+| `/api/admin` | Login admin, perfil `/me`, moderação de denúncias/usuários/comentários e publicação de Diálogos |
+| `/api/posts` | Feed, publicações (post, campanha, voluntariado), curtidas, comentários, compartilhamentos, denúncias e históricos |
+| `/api/moments` | Criação, upload, visualização e expiração de Momentos (stories) |
+| `/api/donations` | Criação de doações (Pix/Cartão), webhook do gateway, retorno de checkout, comprovantes e simulação em dev |
+| `/api/donor` | Atualização de perfil e desativação de conta do doador |
+| `/api/perfil` | Perfil público/editável de ONGs e doadores e upload de avatar/banner |
+| `/api/followers` | Seguir/deixar de seguir ONGs e doadores e contagens |
+| `/api/parcerias` | Solicitações e respostas de parceria entre ONGs |
+| `/api/chat` | Conversas, pedidos Doador↔Doador, mensagens criptografadas, upload de mídias e privacidade de presença |
+| `/api/notificacoes` | Listagem e marcação de notificações lidas |
+| `/api/comentarios` | Denúncia de comentários |
+| `/api/buscar` | Busca unificada de ONGs e doadores |
+| `/api/demands` | Kanban de demandas da ONG (`GET`, `POST`, `PUT`, `PUT /:id/mover`, `DELETE`) |
+| `/api/resources` | Gestão de estoque/recursos da ONG e movimentações |
+| `/api/finance` | Gestão financeira da ONG (resumo, série temporal, entradas, saídas e lançamentos) |
+| `/api/volunteers` | Gestão de voluntários vinculados à ONG |
+
+---
+
+### 📝 Autoria
+Desenvolvido por **Vinícius Martins de Paiva** como parte integrante da plataforma **Civvo** / **Omoyari**.

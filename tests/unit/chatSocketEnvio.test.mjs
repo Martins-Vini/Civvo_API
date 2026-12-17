@@ -28,6 +28,8 @@ mock.module(new URL('../../src/config/conexao.js', import.meta.url).href, { name
 mock.module(new URL('../../src/utils/cryptoUtils.js', import.meta.url).href, { namedExports: { encryptText: (t) => `enc(${t})`, decryptText: (t) => (t == null ? null : String(t).replace(/^enc\(|\)$/g, '')) } });
 mock.module('jsonwebtoken', { defaultExport: { verify: (t) => ({ userId: Number(t) }) } });
 
+process.env.JWT_SECRET ||= 'test-secret';
+
 const { default: setup } = await import('../../src/services/chatSocket.js');
 
 function servidor() {

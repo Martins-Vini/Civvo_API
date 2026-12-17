@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import { pool } from '../config/conexao.js';
+import { getJwtSecret } from '../config/jwt.js';
 import DoadorModel from '../models/donorModel.js';
 import { CodeModel } from '../models/codeModel.js';
 import { enviarCodigoEmail } from '../services/emailService.js';
@@ -115,7 +116,7 @@ class AuthController {
 
             await CodeModel.deletar(email, 'LOGIN');
 
-            const secret = process.env.JWT_SECRET || 'chave_secreta_temporaria';
+            const secret = getJwtSecret();
             const token = jwt.sign(
                 { userId: user.id, userType: user.user_type, nome: user.nome }, 
                 secret, 
@@ -172,7 +173,7 @@ class AuthController {
                 user = await DoadorModel.findByEmail(email);
             }
 
-            const secret = process.env.JWT_SECRET || 'chave_secreta_temporaria';
+            const secret = getJwtSecret();
             const jwtToken = jwt.sign(
                 { userId: user.id, userType: user.user_type, nome: user.nome }, 
                 secret, 

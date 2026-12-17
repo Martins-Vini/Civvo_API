@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/conexao.js';
+import { getJwtSecret } from '../config/jwt.js';
 
 export async function verificarAutenticacaoOng(req, res, next) {
     const authHeader = req.headers.authorization;
@@ -18,32 +19,37 @@ export async function verificarAutenticacaoOng(req, res, next) {
         return res.status(401).json({ error: "Token mal formatado." });
     }
 
-    const secret = process.env.JWT_SECRET;
+    let secret;
+    try {
+        secret = getJwtSecret();
+    } catch (err) {
+        console.error('Erro de configuração JWT:', err.message);
+        return res.status(500).json({ error: 'Erro interno na autenticação.' });
+    }
 
-    jwt.verify(token, secret, async (err, decoded) => {
-        if (err) {
-            return res.status(401).json({ error: "Token inválido ou expirado." });
-        }
+    try {
+        const decoded = jwt.verify(token, secret);
 
         if (decoded.userType !== 'ONG') {
             return res.status(403).json({ error: "Acesso negado. Apenas perfis de ONG podem acessar este recurso." });
         }
 
-        try {
-            const userId = decoded.userId || decoded.id;
-            const [rows] = await pool.query('SELECT id, is_active FROM USERS WHERE id = ?', [userId]);
+        const userId = decoded.userId || decoded.id;
+        const [rows] = await pool.query('SELECT id, is_active FROM USERS WHERE id = ?', [userId]);
 
-            if (rows.length === 0 || !rows[0].is_active) {
-                return res.status(401).json({ error: "Esta conta de ONG foi desativada." });
-            }
-
-            req.userId = userId;
-            req.ongProfileId = decoded.ongProfileId;
-            req.userType = decoded.userType;
-            return next();
-        } catch (dbError) {
-            console.error("Erro ao validar status da ONG:", dbError);
-            return res.status(500).json({ error: "Erro interno na autenticação." });
+        if (rows.length === 0 || !rows[0].is_active) {
+            return res.status(401).json({ error: "Esta conta de ONG foi desativada." });
         }
-    });
+
+        req.userId = userId;
+        req.ongProfileId = decoded.ongProfileId;
+        req.userType = decoded.userType;
+        return next();
+    } catch (err) {
+        if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError' || err.name === 'NotBeforeError') {
+            return res.status(401).json({ error: "Token inválido ou expirado." });
+        }
+        console.error("Erro ao validar status da ONG:", err);
+        return res.status(500).json({ error: "Erro interno na autenticação." });
+    }
 }

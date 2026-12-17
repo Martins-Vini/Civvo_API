@@ -1,3 +1,43 @@
 import { jest, describe, test, expect, beforeEach } from '@jest/globals';
-const DonationModel = { doarParaCampanha: jest.fn() }; jest.unstable_mockModule('../../../src/models/donationModel.js', () => ({ default: DonationModel })); const { default: DonationController } = await import('../../../src/controllers/donationController.js'); const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() });
-describe('DonationController', () => { beforeEach(() => jest.clearAllMocks()); test('retorna 201 em sucesso', async () => { DonationModel.doarParaCampanha.mockResolvedValue(77); const res = response(); await DonationController.doarParaCampanha({ user: { userId: 12 }, body: { campaignId: 5, amount: 25 } }, res); expect(DonationModel.doarParaCampanha).toHaveBeenCalledWith(12, 5, 25); expect(res.status).toHaveBeenCalledWith(201); expect(res.json.mock.calls[0][0].donationId).toBe(77); }); test('retorna 400 quando modelo falha', async () => { DonationModel.doarParaCampanha.mockRejectedValue(new Error('valor inválido')); const res = response(); await DonationController.doarParaCampanha({ user: { userId: 12 }, body: {} }, res); expect(res.status).toHaveBeenCalledWith(400); expect(res.json).toHaveBeenCalledWith({ error: 'valor inválido' }); }); });
+
+const DonationModel = { criar: jest.fn(), minhas: jest.fn(), buscar: jest.fn() };
+class DonationError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'DonationError';
+    this.status = status;
+  }
+}
+
+jest.unstable_mockModule('../../../src/models/donationModel.js', () => ({
+  default: DonationModel,
+  DonationError,
+}));
+
+const { default: DonationController } = await import('../../../src/controllers/donationController.js');
+const response = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() });
+
+describe('DonationController', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('retorna 201 em sucesso ao realizar doação', async () => {
+    const payload = { donation: { id: 77, valor: 25 } };
+    DonationModel.criar.mockResolvedValue(payload);
+    const res = response();
+    const body = { campaign_id: 5, amount: 25, cpf: '52998224725' };
+
+    await DonationController.realizarDoacao({ user: { userId: 12 }, body }, res);
+    expect(DonationModel.criar).toHaveBeenCalledWith(12, body);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith(payload);
+  });
+
+  test('retorna status do DonationError quando modelo falha', async () => {
+    DonationModel.criar.mockRejectedValue(new DonationError(400, 'Informe um valor de doação válido.'));
+    const res = response();
+
+    await DonationController.realizarDoacao({ user: { userId: 12 }, body: {} }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Informe um valor de doação válido.' });
+  });
+});

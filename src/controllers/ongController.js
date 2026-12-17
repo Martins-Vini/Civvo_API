@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { OngModel } from '../models/ongModel.js';
 import { consultarCnpj } from '../services/cnpjService.js';
+import { getJwtSecret } from '../config/jwt.js';
 
 export class OngAuthController {
     static async cadastrarOng(req, res) {
@@ -96,7 +97,7 @@ export class OngAuthController {
                 return res.status(401).json({ error: "Credenciais inválidas." });
             }
 
-            const secret = process.env.JWT_SECRET || 'chave_secreta_temporaria';
+            const secret = getJwtSecret();
             const token = jwt.sign(
                 { 
                     userId: ong.id, 

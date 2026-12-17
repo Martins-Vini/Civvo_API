@@ -1,6 +1,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/conexao.js';
+import { getJwtSecret } from '../config/jwt.js';
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -45,7 +46,7 @@ export default class GoogleAuthController {
             }
 
             // Gera o token JWT do seu sistema
-            const secret = process.env.JWT_SECRET || 'chave_secreta_temporaria';
+            const secret = getJwtSecret();
             const token = jwt.sign(
                 { userId: userId, userType: tipoUsuarioFinal },
                 secret,

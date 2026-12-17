@@ -6,10 +6,17 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest && node --experimental-test-module-mocks --test tests/unit/*.test.mjs",
+    "test:jest": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:chat": "node --experimental-test-module-mocks --test tests/unit/*.test.mjs",
     "test:watch": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --watch",
     "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage",
     "test:ci": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --ci --coverage"
+  },
+  "jest": {
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ]
   },
   "keywords": [],
   "author": "",

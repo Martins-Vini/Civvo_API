@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/conexao.js';
+import { getJwtSecret } from '../config/jwt.js';
 import { ChatModel } from '../models/chatModel.js';
 import { montarPayload } from './chatPayload.js';
 import { criarPresenca } from './chatPresence.js';
@@ -17,7 +18,7 @@ export default function setupChatSocket(io) {
         try {
             const token = socket.handshake.auth?.token;
             if (!token) return next(new Error('Token não fornecido.'));
-            const decoded = jwt.verify(token, process.env.JWT_SECRET || 'chave_secreta_temporaria');
+            const decoded = jwt.verify(token, getJwtSecret());
             const userId = Number(decoded.userId || decoded.id);
             const [rows] = await pool.query('SELECT id, user_type, is_active FROM USERS WHERE id = ?', [userId]);
             if (!rows.length || !rows[0].is_active) return next(new Error('Conta desativada ou inexistente.'));
